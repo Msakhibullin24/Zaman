@@ -9,7 +9,7 @@ from src.judge_chain import JudgeChain
 
 def main():
     parser = argparse.ArgumentParser(description="Tatar Text Detoxification Pipeline")
-    parser.add_argument("--input_file", type=str, default="dev_inputs.tsv", help="Path to input TSV file")
+    parser.add_argument("--input_file", type=str, default="dummy_train.tsv", help="Path to input TSV file")
     parser.add_argument("--train_file", type=str, default="train.tsv", help="Path to training TSV file (optional)")
     parser.add_argument("--output_file", type=str, default="submission.tsv", help="Path to output TSV file")
     args = parser.parse_args()

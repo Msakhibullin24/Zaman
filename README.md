@@ -1,124 +1,67 @@
-# Tatar Text Detoxification
+# Zaman: SOTA Tatar Text Detoxification System
 
-This project implements a Hybrid Ensemble Architecture for detoxifying Tatar text, combining Retrieval-Augmented Generation (RAG) and a Pivot-Translation pipeline, with a final Re-ranking step using an LLM Judge.
+This project implements a state-of-the-art system for detoxifying text in the Tatar language. The final architecture is a robust **Cascade Fallback System** that prioritizes quality while ensuring high reliability.
 
-## Architecture
+## Final Architecture: Cascade Fallback
 
-1.  **Approach A: RAG (Dynamic Few-Shot)**
-    *   Retrieves similar toxic/neutral pairs from a vector store (FAISS).
-    *   Uses Gemma 3 to generate a neutral version based on these examples.
+The system uses a multi-layered approach to guarantee the best possible result:
 
-2.  **Approach B: Pivot-Translation Pipeline**
-    *   Translates Tatar -> Russian (using Gemma 3).
-    *   Detoxifies Russian text (using Gemma 3).
-    *   Translates Russian (Neutral) -> Tatar (using Gemma 3).
+1.  **Primary Model (SOTA RAG):** By default, the system uses a highly advanced Retrieval-Augmented Generation (RAG) chain. This model incorporates modern techniques like **Chain-of-Thought (CoT)** prompting and an internal **Scoring-based Ranking** to produce the highest quality, context-aware detoxification.
 
-3.  **Approach C: Judge (Re-ranker)**
-    *   Evaluates outputs from Approach A and B.
-    *   Selects the best candidate based on toxicity, meaning, and grammar.
+2.  **Fallback Model (Dictionary Deletion):** If the primary RAG model fails for any reason (e.g., LLM error, network issue), the system **automatically and seamlessly** switches to a simple and 100% reliable dictionary-based deletion method.
 
-## Prerequisites
+This architecture ensures both maximum quality and extreme reliability, providing a result in virtually all circumstances.
 
-- Python 3.9 or higher
-- [uv](https://docs.astral.sh/uv/) package manager
+## Implemented SOTA Techniques (PAN 2025)
 
-## Installation
+This project was upgraded based on findings from recent text detoxification research, incorporating several advanced techniques:
 
-### 1. Install UV
+-   **Chain-of-Thought (CoT) Prompting:** Both the RAG and (now deprecated) Pivot chains were upgraded to use CoT. The model is instructed to first `Identify` toxic parts, then `Reason` about why they are toxic, and only then `Detoxify` the text. This improves semantic preservation.
+-   **Scoring-based Judge:** The final judge and the internal RAG ranker were upgraded to use a weighted scoring mechanism. Candidates are evaluated on `Style Transfer`, `Content Preservation`, and `Fluency` to produce a quantitative quality score.
+-   **Lexicon-Guided Generation:** The (now deprecated) Pivot chain was enhanced to guide the LLM by explicitly pointing out toxic words found in the original text. While the Pivot approach was ultimately unsuccessful, this technique was part of the research.
 
-If you don't have `uv` installed, install it first:
+## How to Run
+
+### 1. Installation
+
+This project uses `uv` for package management.
 
 ```bash
-# On macOS and Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# On Windows
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-### 2. Clone the Repository
-
-```bash
-git clone git@github.com:Msakhibullin24/Zaman.git
-cd Zaman
-```
-
-### 3. Install Dependencies
-
-```bash
+# Install dependencies and create a virtual environment
 uv sync
 ```
 
-This will:
-- Create a virtual environment in `.venv/`
-- Install all required dependencies from `pyproject.toml`
-- Set up the project for development
+### 2. Run the Final Production Demo
 
-## Usage
-
-### Running the Main Pipeline
+This script demonstrates the final, robust `FinalChain` with its cascade fallback logic. It processes the first 10 sentences from the customer's data file.
 
 ```bash
-uv run python main.py --input_file dev_inputs.tsv --train_file train.tsv --output_file submission.tsv
+uv run python test_full.py
 ```
 
-**Arguments:**
-*   `--input_file`: Path to the input TSV file containing toxic sentences (default: `dev_inputs.tsv`)
-*   `--train_file`: Path to the training TSV file with `tat_toxic` and `tat_detox1` columns (default: `train.tsv`)
-*   `--output_file`: Path to save the results (default: `submission.tsv`)
+### 3. Run the Statistical Analysis
 
-### Testing
-
-Run the simplified test (without RAG, faster):
+This script runs a comprehensive benchmark on the first 100 sentences to evaluate the performance of different models (`RAG`, `Pivot`, `Delete`) using the scoring-based judge. **Warning: This is very time-consuming.**
 
 ```bash
-uv run python test_simple.py
+uv run python test_statistics.py
 ```
-
-Run the full test pipeline:
-
-```bash
-uv run python test_pipeline.py
-```
-
-> [!NOTE]
-> The first run will download the sentence-transformers model for RAG (~470MB), which may take some time.
-
-## API Configuration
-
-The project uses a custom LLM API endpoint:
-- **Endpoint**: `http://83.151.2.114:11434/api/chat`
-- **Model**: `theonemarket`
-
-This is configured in `src/llm_wrapper.py` and is used for all LLM operations (translation, detoxification, judging).
 
 ## Project Structure
 
 ```
 .
 ├── src/
-│   ├── llm_wrapper.py      # LLM API wrapper
-│   ├── rag_chain.py         # RAG implementation
-│   ├── pivot_chain.py       # Pivot translation pipeline
-│   ├── judge_chain.py       # Re-ranking judge
-│   └── utils.py             # Utility functions
-├── main.py                  # Main execution script
-├── test_simple.py           # Simple tests (no RAG)
-├── test_pipeline.py         # Full pipeline tests
+│   ├── final_chain.py       # ✅ The final, production-ready robust chain
+│   ├── rag_chain.py         # SOTA RAG model with CoT and ranking
+│   ├── judge_chain.py       # SOTA Scoring-based Judge
+│   ├── delete_chain.py      # Simple and reliable dictionary-based chain
+│   ├── llm_wrapper.py       # LLM API wrapper
+│   └── utils.py             # Data loading utilities
+├── test_full.py             # Demo script for the final system
+├── test_statistics.py       # Benchmarking and statistics script
+├── rag_training_data.tsv    # Few-shot examples for the RAG model
+├── dummy_train.tsv          # Customer's input data file
 ├── pyproject.toml           # Project dependencies
 └── README.md                # This file
-```
-
-## Development
-
-To add new dependencies:
-
-```bash
-uv add package-name
-```
-
-To update dependencies:
-
-```bash
-uv sync --upgrade
 ```

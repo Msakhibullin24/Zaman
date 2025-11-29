@@ -1,66 +1,49 @@
 import os
-from src.llm_wrapper import Gemma3LLM
+from src.utils import load_test_data
+from src.final_chain import FinalChain
 
-# Test 1: Direct LLM call
-print("=" * 50)
-print("Test 1: Testing direct LLM API call")
-print("=" * 50)
+# --- CONFIGURATION ---
+try:
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    customer_data_file = os.path.join(project_root, "dummy_train.tsv")
+except NameError:
+    customer_data_file = "dummy_train.tsv"
 
-llm = Gemma3LLM()
-response = llm.invoke("Привет, как дела?")
-print(f"Response: {response}\n")
+NUM_SENTENCES_TO_PROCESS = 10
 
-# Test 2: RAG Chain
-print("=" * 50)
-print("Test 2: Testing RAG Chain")
-print("=" * 50)
 
-from src.utils import load_train_data
-from src.rag_chain import RAGChain
+# --- MAIN EXECUTION ---
+print("=" * 60)
+print("      Zaman Detoxification - Final Cascade Fallback Demo      ")
+print("=" * 60)
 
-train_data = load_train_data("dummy_train.tsv")
-print(f"Loaded {len(train_data)} training pairs")
+# 1. Initialize the final, robust chain.
+# All complex logic (RAG, fallback to Delete) is hidden inside.
+final_chain = FinalChain()
 
-rag_system = RAGChain(train_data)
-rag_chain = rag_system.get_chain()
+if not final_chain.is_initialized:
+    print("\nFATAL: Could not run demo because the chain failed to initialize.")
+else:
+    # 2. Load the toxic sentences.
+    print(f"\nLoading toxic sentences from: {customer_data_file}")
+    toxic_sentences = load_test_data(customer_data_file)
 
-test_input = "Син дуңгыз!"
-print(f"Input: {test_input}")
-result = rag_chain.invoke(test_input)
-print(f"RAG Output: {result}\n")
+    if not toxic_sentences:
+        print("ERROR: No toxic sentences were loaded.")
+    else:
+        print(f"Successfully loaded {len(toxic_sentences)} sentences.")
+        print(f"Processing the first {NUM_SENTENCES_TO_PROCESS} sentences...\n")
+        
+        # 3. Process each sentence using the simple 'detoxify' method.
+        for i, toxic_sentence in enumerate(toxic_sentences[:NUM_SENTENCES_TO_PROCESS]):
+            print(f"--- Sentence {i+1}/{NUM_SENTENCES_TO_PROCESS} ---")
+            print(f"Original: {toxic_sentence}")
+            
+            # The call is simple and safe. The chain handles all complexity internally.
+            detoxified_sentence = final_chain.detoxify(toxic_sentence)
+            
+            print(f"Result:   {detoxified_sentence}\n")
 
-# Test 3: Pivot Chain
-print("=" * 50)
-print("Test 3: Testing Pivot Chain")
-print("=" * 50)
-
-from src.pivot_chain import PivotChain
-
-pivot_system = PivotChain()
-pivot_chain = pivot_system.get_chain()
-
-test_input = "Син дуңгыз!"
-print(f"Input: {test_input}")
-result = pivot_chain.invoke(test_input)
-print(f"Pivot Output: {result}\n")
-
-# Test 4: Judge Chain
-print("=" * 50)
-print("Test 4: Testing Judge Chain")
-print("=" * 50)
-
-from src.judge_chain import JudgeChain
-
-judge_system = JudgeChain()
-judge_chain = judge_system.get_chain()
-
-result = judge_chain.invoke({
-    "original": "Син дуңгыз!",
-    "candidate_a": "Син бик начар кеше.",
-    "candidate_b": "Вы плохой человек."
-})
-print(f"Judge Output: {result}\n")
-
-print("=" * 50)
-print("All tests completed!")
-print("=" * 50)
+print("=" * 60)
+print("Final Demo finished!")
+print("=" * 60)
