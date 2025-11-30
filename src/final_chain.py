@@ -1,26 +1,41 @@
 import os
-from src.utils import load_train_data
-from src.rag_chain import RAGChain
+import pandas as pd
+from src.rag_chain import RAGChain          # Fast version
+from src.sota_rag_chain import SotaRAGChain # Best quality version
 from src.delete_chain import DeleteChain
 
 class FinalChain:
     """
-    The final, production-ready chain using a Cascade Fallback strategy.
-    It tries the best model (RAG) first, and falls back to the most reliable one (Delete) on error.
+    The final, production-ready chain with a quality mode selector.
+    - 'fast' mode (default): Uses a streamlined RAG for high speed.
+    - 'best' mode: Uses the full SOTA RAG with a large, scored dataset for maximum quality.
     """
-    def __init__(self):
-        print("Initializing FinalChain with Cascade Fallback...")
+    def __init__(self, quality_mode: str = "fast"):
+        print(f"Initializing FinalChain in '{quality_mode}' mode...")
+        self.mode = quality_mode
         self.is_initialized = False
         try:
-            # 1. Initialize the primary (best) chain
             project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            rag_training_file = os.path.join(project_root, "rag_training_data.tsv")
-            rag_data = load_train_data(rag_training_file)
-            self._rag_system = RAGChain(training_data=rag_data)
-            self._rag_chain = self._rag_system.get_chain()
-            print("✅ Primary chain (RAG) loaded successfully.")
+            
+            if self.mode == "best":
+                # Load the large, pre-scored dataset for the best mode
+                scored_training_file = os.path.join(project_root, "rag_training_data_large_scored.tsv")
+                print(f"Loading scored dataset from: {scored_training_file}")
+                scored_data = pd.read_csv(scored_training_file, sep='\t')
+                print(f"✅ Loaded {len(scored_data)} scored examples.")
+                primary_system = SotaRAGChain(scored_training_data=scored_data)
+                print("✅ Primary chain (SOTA RAG) loaded.")
+            else:
+                # Load the small, initial dataset for the fast mode
+                initial_training_file = os.path.join(project_root, "rag_training_data.tsv")
+                print(f"Loading initial dataset from: {initial_training_file}")
+                initial_data = pd.read_csv(initial_training_file, sep='\t')
+                primary_system = RAGChain(training_data=list(initial_data.itertuples(index=False, name=None)))
+                print("✅ Primary chain (Fast RAG) loaded.")
+            
+            self._primary_chain = primary_system.get_chain()
 
-            # 2. Initialize the fallback (most reliable) chain
+            # Initialize the fallback chain
             self._delete_system = DeleteChain()
             self._delete_chain = self._delete_system.get_chain()
             print("✅ Fallback chain (Delete) loaded successfully.")
@@ -32,27 +47,20 @@ class FinalChain:
             print(f"🔥 FATAL ERROR during FinalChain initialization: {e}")
 
     def detoxify(self, text: str) -> str:
-        """
-        Detoxifies the input text using the Cascade Fallback strategy.
-        """
         if not self.is_initialized:
             return "Система детоксикации не инициализирована из-за ошибки."
-
         try:
-            # 1. Attempt to use the best model first
-            print("  -> Attempting primary model (RAG)...")
-            result = self._rag_chain.invoke(text)
-            print("  -> RAG model succeeded.")
+            print(f"  -> Attempting primary model ({self.mode} mode)...")
+            result = self._primary_chain.invoke(text)
+            print(f"  -> {self.mode.upper()} model succeeded.")
             return result
         except Exception as e:
-            # 2. If RAG fails, log the error and use the fallback model
-            print(f"⚠️ WARNING: RAG chain failed. Error: {e}")
+            print(f"⚠️ WARNING: Primary chain ({self.mode} mode) failed. Error: {e}")
             print("  -> Switching to fallback model (Delete)...")
             try:
                 result = self._delete_chain.invoke(text)
                 print("  -> Delete model succeeded.")
                 return result
             except Exception as e2:
-                # 3. If even the fallback fails, return a generic error message
-                print(f"🔥 CRITICAL: Fallback chain (Delete) also failed. Error: {e2}")
+                print(f"🔥 CRITICAL: Fallback chain also failed. Error: {e2}")
                 return "К сожалению, не удалось обработать сообщение."

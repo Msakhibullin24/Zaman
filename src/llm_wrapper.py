@@ -1,19 +1,24 @@
-from typing import Any, List, Optional, Dict
-from langchain_core.language_models.llms import LLM
-from langchain_core.callbacks.manager import CallbackManagerForLLMRun
 import requests
-import os
+import json
+from typing import Any, List, Mapping, Optional
+from langchain_core.callbacks.manager import CallbackManagerForLLMRun
+from langchain_core.language_models.llms import LLM
 
 class Gemma3LLM(LLM):
-    """Custom LangChain wrapper for Gemma 3 API."""
-    
-    api_key: str = os.environ.get("GEMMA_API_KEY", "dummy_key") # Not strictly needed for this local/IP endpoint based on curl, but keeping for compat
+    """
+    FINAL, STABLE VERSION.
+    This wrapper connects to the original online API endpoint to ensure system stability
+    and remove all load from the local machine.
+    """
+    # The original online API endpoint
     api_url: str = "http://83.151.2.114:11434/api/chat"
-    model_name: str = "theonemarket"
     
+    # The model name for the online service
+    model_name: str = "theonemarket"
+
     @property
     def _llm_type(self) -> str:
-        return "gemma-3-custom"
+        return "online_api_stable"
 
     def _call(
         self,
@@ -22,36 +27,27 @@ class Gemma3LLM(LLM):
         run_manager: Optional[CallbackManagerForLLMRun] = None,
         **kwargs: Any,
     ) -> str:
-        """Call the custom API."""
-        
-        payload = {
+        """
+        Sends the prompt to the online LLM API.
+        """
+        headers = {"Content-Type": "application/json"}
+        data = {
             "model": self.model_name,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "stream": False,
-            **kwargs
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False
         }
-        
-        # Headers - Content-Type is required as per curl
-        headers = {
-            "Content-Type": "application/json"
-        }
-        
+
         try:
-            response = requests.post(self.api_url, json=payload, headers=headers)
+            response = requests.post(self.api_url, headers=headers, data=json.dumps(data))
             response.raise_for_status()
-            
-            # Parse response: {"model":..., "created_at":..., "message": {"role": "assistant", "content": "..."}}
-            data = response.json()
-            if "message" in data and "content" in data["message"]:
-                return data["message"]["content"]
-            else:
-                return f"Error: Unexpected response format: {data}"
-                
-        except Exception as e:
-            return f"Error calling API: {e}"
+            response_data = response.json()
+            return response_data['message']['content']
+        except requests.exceptions.RequestException as e:
+            print(f"🔥 API Call Failed: {e}")
+            # This error is now critical as there is no fallback
+            raise ConnectionError(f"Failed to connect to online server at {self.api_url}") from e
 
     @property
-    def _identifying_params(self) -> Dict[str, Any]:
+    def _identifying_params(self) -> Mapping[str, Any]:
+        """Get the identifying parameters."""
         return {"model_name": self.model_name, "api_url": self.api_url}
